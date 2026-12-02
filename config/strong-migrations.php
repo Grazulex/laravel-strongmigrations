@@ -76,18 +76,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Table size threshold (in rows)
-    |--------------------------------------------------------------------------
-    |
-    | Some checks only apply to "large" tables.
-    | This threshold defines how many rows make a table "large".
-    | 0 = always check.
-    |
-    */
-    'table_size_threshold' => 0,
-
-    /*
-    |--------------------------------------------------------------------------
     | Recommended timeouts
     |--------------------------------------------------------------------------
     |
@@ -104,25 +92,4 @@ return [
         'lock_timeout' => '10s',        // PostgreSQL
         'lock_wait_timeout' => 10,      // MySQL / MariaDB (seconds)
     ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Safe by default
-    |--------------------------------------------------------------------------
-    |
-    | When enabled, some operations are automatically transformed
-    | into their safe version (e.g. concurrent index on PostgreSQL).
-    |
-    */
-    'safe_by_default' => false,
-
-    /*
-    |--------------------------------------------------------------------------
-    | Message locale
-    |--------------------------------------------------------------------------
-    |
-    | null = English by default. Supports Laravel lang files.
-    |
-    */
-    'locale' => null,
 ];

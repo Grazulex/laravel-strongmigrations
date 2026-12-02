@@ -250,6 +250,16 @@ return [
 ];
 ```
 
+### Messages and locale
+
+Violation messages follow the application locale (`app()->getLocale()`); there is no package-specific locale setting. English and French are included. Publish the lang files to customize them or add a language:
+
+```bash
+php artisan vendor:publish --tag=strong-migrations-lang
+```
+
+Earlier versions of the published config contained `safe_by_default`, `table_size_threshold` and `locale`. These keys were never read and had no effect; they have been removed and can be safely deleted from a published `config/strong-migrations.php`.
+
 ### Timeouts
 
 When a migration starts, the configured timeouts are set on the migration's connection, so a migration waiting on a busy table fails fast instead of queueing every other query behind it. When the migration ends, the previous session values are restored.
