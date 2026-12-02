@@ -26,6 +26,12 @@ class WideIndexRule implements RuleInterface
             return null;
         }
 
+        // Primary keys, full-text, spatial and raw indexes are not the
+        // multi-column B-tree indexes this rule is about.
+        if (($operation->details['index_type'] ?? 'index') !== 'index') {
+            return null;
+        }
+
         $columnCount = $operation->details['column_count'] ?? 0;
         if ($columnCount <= self::MAX_COLUMNS) {
             return null;
