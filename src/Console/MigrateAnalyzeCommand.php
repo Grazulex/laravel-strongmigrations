@@ -71,7 +71,9 @@ class MigrateAnalyzeCommand extends Command
             $this->line("  {$severityLabel} <fg=white;options=bold>[{$violation->ruleId}]</>");
             $this->line("    {$violation->message}");
 
-            if ($violation->safeAlternative !== null) {
+            if ($violation->hasSteps()) {
+                $this->line('    '.$violation->suggestion());
+            } elseif ($violation->safeAlternative !== null) {
                 $this->line("    <fg=green>Safe alternative:</> {$violation->safeAlternative}");
             }
 

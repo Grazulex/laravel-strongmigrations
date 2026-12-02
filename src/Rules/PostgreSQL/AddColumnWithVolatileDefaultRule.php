@@ -10,6 +10,7 @@ use Grazulex\StrongMigrations\Data\Operation;
 use Grazulex\StrongMigrations\Data\OperationType;
 use Grazulex\StrongMigrations\Data\Severity;
 use Grazulex\StrongMigrations\Data\Violation;
+use Grazulex\StrongMigrations\Support\SafeMigrationSequence;
 
 /**
  * Since PostgreSQL 11, adding a column with a non-volatile default only
@@ -56,6 +57,7 @@ class AddColumnWithVolatileDefaultRule implements RuleInterface
                 'expression' => is_string($expression) ? $expression : 'gen_random_uuid()',
             ]),
             column: $column,
+            steps: SafeMigrationSequence::addColumnWithVolatileDefault($operation),
         );
     }
 

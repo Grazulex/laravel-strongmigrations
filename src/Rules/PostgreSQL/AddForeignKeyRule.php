@@ -10,6 +10,7 @@ use Grazulex\StrongMigrations\Data\Operation;
 use Grazulex\StrongMigrations\Data\OperationType;
 use Grazulex\StrongMigrations\Data\Severity;
 use Grazulex\StrongMigrations\Data\Violation;
+use Grazulex\StrongMigrations\Support\SafeMigrationSequence;
 
 class AddForeignKeyRule implements RuleInterface
 {
@@ -38,6 +39,7 @@ class AddForeignKeyRule implements RuleInterface
             message: (string) __('strong-migrations::messages.add_foreign_key.message', ['column' => $column]),
             safeAlternative: (string) __('strong-migrations::messages.add_foreign_key.safe_alternative', ['column' => $column]),
             column: $column,
+            steps: SafeMigrationSequence::addForeignKeyPostgres($operation),
         );
     }
 

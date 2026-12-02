@@ -10,6 +10,7 @@ use Grazulex\StrongMigrations\Data\Operation;
 use Grazulex\StrongMigrations\Data\OperationType;
 use Grazulex\StrongMigrations\Data\Severity;
 use Grazulex\StrongMigrations\Data\Violation;
+use Grazulex\StrongMigrations\Support\SafeMigrationSequence;
 
 class SetNotNullRule implements RuleInterface
 {
@@ -32,6 +33,7 @@ class SetNotNullRule implements RuleInterface
             message: (string) __('strong-migrations::messages.set_not_null_pgsql.message', ['column' => $column]),
             safeAlternative: (string) __('strong-migrations::messages.set_not_null_pgsql.safe_alternative', ['column' => $column]),
             column: $column,
+            steps: SafeMigrationSequence::setNotNullPostgres($operation),
         );
     }
 
