@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.6.0](https://github.com/grazulex/laravel-strongmigrations/releases/tag/v1.6.0) (2026-12-02)
+
+### Added
+
+- Safe multi-step sequences suggested for blocking operations.
+
+### Fixed
+
+- Dangerous operations are detected through facade aliases, connection-level raw SQL (`DB::connection()`, `getPdo()`, DDL passed to `DB::update`/`select`), drop helpers (`dropTimestamps`, `dropSoftDeletes`, `dropMorphs`, `dropColumns`, `dropAllTables`), Blueprint `drop()`/`rename()`, arrow functions, any `->change()` and all PostgreSQL index kinds.
+- Checks registered with `StrongMigrations::addCheck()` are executed (`custom_check` violations).
+- Suggested sequences keep the full column definition, default, referenced column and foreign key actions.
+- Each migration is checked with the driver of its own connection.
+- Only `mode = warn` lets a flagged migration through; any other value blocks.
+- GitHub Actions annotation messages and properties are escaped.
+
+### Removed
+
+- Unused config keys.
+
+### Upgrade notes
+
+- More migrations are flagged, and therefore blocked in `block` mode.
+
 ## [1.2.0](https://github.com/grazulex/laravel-strongmigrations/releases/tag/v1.2.0) (2026-10-08)
 
 ### Changed
