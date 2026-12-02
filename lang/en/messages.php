@@ -264,4 +264,22 @@ Verify this index is truly necessary. Indexes with more than 3 columns
 are rarely used effectively by the query optimizer.
 ALT,
     ],
+
+    'steps' => [
+        'header' => 'Safe migration sequence:',
+        'step' => 'Step :number - :description',
+        'own_migration' => '[own migration]',
+        'add_nullable' => 'Add `:column` as a nullable column, without default and without NOT NULL.',
+        'add_nullable_with_default' => 'Add `:column` as a nullable column with its default, so new rows get a value. Replace the placeholder value if needed.',
+        'set_default' => 'In the same migration, set the default for new rows. This only updates the catalog and does not rewrite the table.',
+        'deploy_code' => 'Deploy application code that always writes a value to `:column`.',
+        'backfill' => 'Backfill existing rows of `:column` in batches, in a migration that contains no schema change. Replace the placeholder value if needed; the snippet assumes an `id` primary key.',
+        'not_null_mysql' => 'Once no row holds NULL, add the NOT NULL constraint on `:column`. MySQL still rebuilds the table online: run it during a low-traffic window.',
+        'check_not_valid' => 'Add a NOT NULL check constraint on `:column` as NOT VALID: new writes are checked, existing rows are not scanned.',
+        'validate_check' => 'Validate the check constraint. Validation scans the table without blocking reads and writes.',
+        'not_null_pgsql' => 'Set NOT NULL on `:column` and drop the check constraint. PostgreSQL 12+ relies on the validated constraint and skips the full table scan.',
+        'add_foreign_key_column' => 'Add `:column` as a nullable column, without the foreign key constraint.',
+        'foreign_key_not_valid' => 'Add the foreign key on `:column` as NOT VALID: new writes are checked, existing rows are not.',
+        'validate_foreign_key' => 'Validate the foreign key. Validation does not block writes on either table.',
+    ],
 ];

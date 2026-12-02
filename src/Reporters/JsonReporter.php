@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Grazulex\StrongMigrations\Reporters;
 
 use Grazulex\StrongMigrations\Contracts\ReporterInterface;
+use Grazulex\StrongMigrations\Data\MigrationStep;
 use Grazulex\StrongMigrations\Data\Violation;
 
 class JsonReporter implements ReporterInterface
@@ -24,6 +25,10 @@ class JsonReporter implements ReporterInterface
                 'safe_alternative' => $v->safeAlternative,
                 'table' => $v->table,
                 'column' => $v->column,
+                'steps' => array_map(
+                    static fn (MigrationStep $step): array => $step->toArray(),
+                    array_values($v->steps),
+                ),
             ], $violations),
         ];
 

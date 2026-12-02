@@ -22,8 +22,9 @@ class DangerousOperationException extends RuntimeException
         $messages = [];
         foreach ($violations as $violation) {
             $msg = sprintf('[%s] %s', $violation->ruleId, $violation->message);
-            if ($violation->safeAlternative !== null) {
-                $msg .= "\n\n".$violation->safeAlternative;
+            $suggestion = $violation->suggestion();
+            if ($suggestion !== null) {
+                $msg .= "\n\n".$suggestion;
             }
             $messages[] = $msg;
         }

@@ -21,6 +21,7 @@ Laravel Strong Migrations analyzes your migration files using AST parsing (nikic
 - **16+ built-in rules** covering common dangerous operations
 - **Database-aware** — version-specific rules for MySQL, MariaDB, and PostgreSQL
 - **Two modes** — `block` (prevents migration) or `warn` (displays warning)
+- **Safe migration sequences** — step-by-step fixes for blocking operations (add as nullable, backfill, add the constraint afterwards)
 - **AST-based analysis** — no migration execution required
 - **CI/CD ready** — JSON and GitHub Actions output formats
 - **Customizable** — disable rules, add custom checks, bypass with `safetyAssured`
@@ -120,6 +121,52 @@ The analyzer also emits removal operations that custom checks can consume (see [
 | `dropIndex()`, `dropUnique()`, `dropPrimary()`, `dropFullText()`, `dropSpatialIndex()` | `OperationType::RemoveIndex` |
 
 `RemoveIndex` operations carry `index_type` (`index`, `unique`, `primary`, `fulltext` or `spatial`), `index_name` and `columns` in their details; `RemoveForeignKey` operations carry `foreign_key_name` and `columns`. When a column list is given (for example `dropForeign(['user_id'])`), the first column is also set as the operation column. Because `dropConstrainedForeignId()` drops the column too, it is reported by the `remove_column` rule.
+
+### Safe Migration Sequences
+
+For blocking operations that can be split, the violation comes with a step-by-step sequence: add the column as nullable, backfill the existing rows, then add the constraint in a later migration. The snippets use the column name and column type found in the migration, and the default expression when it is a raw one.
+
+| Rule ID | Suggested sequence |
+|---------|--------------------|
+| `add_column_with_default` | Add as nullable with the default → backfill → set `NOT NULL` |
+| `add_column_volatile_default` | Add as nullable without default → set the default for new rows → backfill → (if the column was `NOT NULL`) `NOT VALID` check, validate, set `NOT NULL` |
+| `set_not_null_mysql` | Deploy code that always writes the column → backfill → set `NOT NULL` |
+| `set_not_null_pgsql` | Deploy code that always writes the column → backfill → `NOT VALID` check → validate → set `NOT NULL` and drop the check |
+| `add_foreign_key` | Add the column without the constraint (for `foreignId()->constrained()`) → add the foreign key as `NOT VALID` → validate |
+
+Example, for `$table->string('email')->nullable(false)->change()` on PostgreSQL:
+
+```
+Safe migration sequence:
+
+Step 1 - Deploy application code that always writes a value to `email`.
+
+Step 2 - Backfill existing rows of `email` in batches, in a migration that contains no schema change. [own migration]
+
+    DB::table('your_table')->whereNull('email')->chunkById(1000, function ($rows) {
+        DB::table('your_table')
+            ->whereIn('id', $rows->pluck('id'))
+            ->update(['email' => 'default_value']);
+    });
+
+Step 3 - Add a NOT NULL check constraint on `email` as NOT VALID: new writes are checked, existing rows are not scanned. [own migration]
+
+    StrongMigrations::safetyAssured(function () {
+        DB::statement('ALTER TABLE your_table ADD CONSTRAINT your_table_email_not_null CHECK (email IS NOT NULL) NOT VALID');
+    });
+
+(steps 4 and 5: validate the constraint, then set NOT NULL and drop the check)
+```
+
+Steps marked `[own migration]` go in their own migration file, deployed one after the other. Steps that still match a rule (raw `DB::statement()` calls, the final `->nullable(false)->change()`) are already wrapped in `StrongMigrations::safetyAssured()`: once the rows are backfilled and the constraint validated, they no longer lock the table for long. The backfill step has no schema change, so it does not trigger `backfill_in_migration`.
+
+Operations inside `Schema::table()` do not carry the table name, so the snippets use the `your_table` placeholder; `'default_value'` stands for a plain default value that the analyzer does not read. Replace both before using the code. The backfill snippet assumes an `id` primary key.
+
+When a violation carries a sequence, the console output, `migrate:analyze` and the exception thrown in `block` mode show the sequence instead of the shorter safe alternative. Both stay available in PHP (`$violation->steps`, an array of `MigrationStep`, and `$violation->safeAlternative`) and in the JSON output (`steps` and `safe_alternative`). `$violation->suggestion()` returns the text that is shown. Each JSON step has `description`, `code`, `separate_migration` and `safety_assured`; `steps` is an empty list for the other rules. Step descriptions are translated under the `steps` key of the lang files.
+
+Custom rules can attach their own sequence by passing `steps:` to `new Violation(...)`.
+
+Once the whole sequence is deployed everywhere, you can move [`start_after`](#configuration) past these migrations so they are no longer analyzed.
 
 ## Usage
 
@@ -249,6 +296,16 @@ return [
     ],
 ];
 ```
+
+### Messages and locale
+
+Violation messages follow the application locale (`app()->getLocale()`); there is no package-specific locale setting. English and French are included. Publish the lang files to customize them or add a language:
+
+```bash
+php artisan vendor:publish --tag=strong-migrations-lang
+```
+
+Earlier versions of the published config contained `safe_by_default`, `table_size_threshold` and `locale`. These keys were never read and had no effect; they have been removed and can be safely deleted from a published `config/strong-migrations.php`.
 
 ### Timeouts
 

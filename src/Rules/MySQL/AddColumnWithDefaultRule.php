@@ -10,6 +10,7 @@ use Grazulex\StrongMigrations\Data\Operation;
 use Grazulex\StrongMigrations\Data\OperationType;
 use Grazulex\StrongMigrations\Data\Severity;
 use Grazulex\StrongMigrations\Data\Violation;
+use Grazulex\StrongMigrations\Support\SafeMigrationSequence;
 
 class AddColumnWithDefaultRule implements RuleInterface
 {
@@ -46,6 +47,7 @@ class AddColumnWithDefaultRule implements RuleInterface
             message: (string) __('strong-migrations::messages.add_column_with_default.message', ['column' => $column]),
             safeAlternative: (string) __('strong-migrations::messages.add_column_with_default.safe_alternative', ['column' => $column]),
             column: $column,
+            steps: SafeMigrationSequence::addColumnWithDefault($operation),
         );
     }
 

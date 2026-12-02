@@ -264,4 +264,22 @@ Verifiez que cet index est vraiment necessaire. Les index de plus de 3 colonnes
 sont rarement utilises efficacement par l'optimiseur de requetes.
 ALT,
     ],
+
+    'steps' => [
+        'header' => 'Sequence de migration sure :',
+        'step' => 'Etape :number - :description',
+        'own_migration' => '[migration separee]',
+        'add_nullable' => 'Ajouter `:column` comme colonne nullable, sans default et sans NOT NULL.',
+        'add_nullable_with_default' => 'Ajouter `:column` comme colonne nullable avec son default, pour que les nouvelles lignes aient une valeur. Remplacez la valeur d\'exemple si necessaire.',
+        'set_default' => 'Dans la meme migration, definir le default pour les nouvelles lignes. Seul le catalogue est modifie, la table n\'est pas reecrite.',
+        'deploy_code' => 'Deployer le code applicatif qui ecrit toujours une valeur dans `:column`.',
+        'backfill' => 'Backfill les lignes existantes de `:column` en batches, dans une migration sans modification de schema. Remplacez la valeur d\'exemple si necessaire ; l\'exemple suppose une cle primaire `id`.',
+        'not_null_mysql' => 'Quand plus aucune ligne ne contient NULL, ajouter la contrainte NOT NULL sur `:column`. MySQL reconstruit encore la table en ligne : executez-la pendant une periode de faible trafic.',
+        'check_not_valid' => 'Ajouter une check constraint NOT NULL sur `:column` en NOT VALID : les nouvelles ecritures sont verifiees, les lignes existantes ne sont pas parcourues.',
+        'validate_check' => 'Valider la check constraint. La validation parcourt la table sans bloquer lectures et ecritures.',
+        'not_null_pgsql' => 'Definir NOT NULL sur `:column` et supprimer la check constraint. PostgreSQL 12+ s\'appuie sur la contrainte validee et evite le parcours complet de la table.',
+        'add_foreign_key_column' => 'Ajouter `:column` comme colonne nullable, sans la contrainte de foreign key.',
+        'foreign_key_not_valid' => 'Ajouter la foreign key sur `:column` en NOT VALID : les nouvelles ecritures sont verifiees, les lignes existantes ne le sont pas.',
+        'validate_foreign_key' => 'Valider la foreign key. La validation ne bloque pas les ecritures sur les deux tables.',
+    ],
 ];

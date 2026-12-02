@@ -27,8 +27,9 @@ class ConsoleReporter implements ReporterInterface
             $symbol = $this->severitySymbol($violation->severity);
             $lines[] = "  {$symbol} [{$violation->ruleId}] {$violation->message}";
 
-            if ($violation->safeAlternative !== null) {
-                $lines[] = "    → {$violation->safeAlternative}";
+            $suggestion = $violation->suggestion();
+            if ($suggestion !== null) {
+                $lines[] = "    → {$suggestion}";
             }
 
             $lines[] = '';
