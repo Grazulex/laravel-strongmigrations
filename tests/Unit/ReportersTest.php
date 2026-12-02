@@ -121,3 +121,25 @@ it('github actions reporter returns empty string for no violations', function ()
 
     expect($output)->toBe('');
 });
+
+it('github actions reporter escapes line breaks and percent signs in the message', function (): void {
+    $violation = new Violation(
+        ruleId: 'remove_column',
+        severity: Severity::High,
+        message: "Removing column `x\r::stop-commands::token` is 100% dangerous\nsecond line",
+    );
+
+    $output = (new GithubActionsReporter)->report([$violation], 'migration.php');
+
+    expect($output)->toBe('::error file=migration.php,title=remove_column::Removing column `x%0D::stop-commands::token` is 100%25 dangerous%0Asecond line')
+        ->and($output)->not->toContain("\r")
+        ->and(explode("\n", $output))->toHaveCount(1);
+});
+
+it('github actions reporter escapes the file and title properties', function (): void {
+    $violation = new Violation(ruleId: 'rule,title=x', severity: Severity::Low, message: 'Message');
+
+    $output = (new GithubActionsReporter)->report([$violation], "a,b:c\n.php");
+
+    expect($output)->toBe('::warning file=a%2Cb%3Ac%0A.php,title=rule%2Ctitle=x::Message');
+});
