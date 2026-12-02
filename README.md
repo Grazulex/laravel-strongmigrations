@@ -283,7 +283,7 @@ return [
     // Enable/disable the package
     'enabled' => env('STRONG_MIGRATIONS_ENABLED', true),
 
-    // 'block' or 'warn'
+    // 'block' or 'warn' (any value other than 'warn' blocks)
     'mode' => env('STRONG_MIGRATIONS_MODE', 'block'),
 
     // Override auto-detected database driver

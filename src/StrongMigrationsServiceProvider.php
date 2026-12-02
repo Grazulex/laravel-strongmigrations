@@ -166,9 +166,8 @@ class StrongMigrationsServiceProvider extends ServiceProvider
             }
 
             $migrationName = basename($filePath);
-            $mode = config('strong-migrations.mode', 'block');
 
-            if ($mode === 'block') {
+            if (! $this->isWarnMode()) {
                 throw DangerousOperationException::fromViolations($violations, $migrationName);
             }
 
@@ -176,6 +175,17 @@ class StrongMigrationsServiceProvider extends ServiceProvider
                 $this->outputWarning($violation, $migrationName);
             }
         });
+    }
+
+    /**
+     * Only an explicit `warn` lets a dangerous migration run: any other
+     * value, including a typo, keeps the default `block` behaviour.
+     */
+    private function isWarnMode(): bool
+    {
+        $mode = config('strong-migrations.mode', 'block');
+
+        return is_string($mode) && mb_strtolower(mb_trim($mode)) === 'warn';
     }
 
     private function resolveMigrationFilePath(object $migration): ?string
