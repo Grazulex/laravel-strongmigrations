@@ -84,6 +84,16 @@ If a dangerous operation is detected:
 
 `add_index_non_concurrent`, `add_unique_constraint`, `add_foreign_key` and `add_column_volatile_default` only report changes to existing tables. Indexes, unique constraints and foreign keys declared inside `Schema::create()` (including `Schema::connection(...)->create()`) are not reported: the table is new and empty, so `CONCURRENTLY` or `NOT VALID` brings nothing there.
 
+### What the Analyzer Recognizes
+
+- `Schema` and `DB` facades, including when imported under an alias (`use Illuminate\Support\Facades\Schema as S;`) and through `Schema::connection(...)`.
+- Raw SQL run through `DB::statement()`, `DB::unprepared()`, `DB::affectingStatement()`, on a connection (`DB::connection()->statement()`, `Schema::getConnection()->statement()`) or through `getPdo()->exec()`. A statement other than a plain `UPDATE` / `INSERT` / `DELETE` / read passed to `DB::update()`, `DB::insert()`, `DB::delete()` or `DB::select()` is reported as raw SQL too.
+- Column drops through `dropColumn()`, `Schema::dropColumns()` and the helpers `dropTimestamps()`, `dropSoftDeletes()`, `dropRememberToken()`, `dropMorphs()`; table drops and renames through `Schema::drop()`, `Schema::dropAllTables()`, `$table->drop()`, `Schema::rename()` and `$table->rename()`.
+- Any `->change()`, whatever the column type; `index()`, `unique()`, `primary()`, `fullText()`, `spatialIndex()` and `rawIndex()`.
+- Blueprint calls written in a closure or in an arrow function (`fn (Blueprint $table) => ...`).
+
+The analysis is static: SQL built at runtime, code called from another class or trait, or schema changes made through other objects are not seen. Review such migrations by hand.
+
 ### Volatile Defaults on PostgreSQL
 
 Since PostgreSQL 11, adding a column with a constant or stable default (`'active'`, `0`, `now()`, `CURRENT_TIMESTAMP`, `->useCurrent()`) only updates the catalog and is instant. A **volatile** default must be computed for every existing row, so PostgreSQL rewrites the whole table under an `ACCESS EXCLUSIVE` lock, whatever the version and whether the column is nullable or not. `add_column_volatile_default` reports these columns:
@@ -157,6 +167,8 @@ Step 3 - Add a NOT NULL check constraint on `email` as NOT VALID: new writes are
 
 (steps 4 and 5: validate the constraint, then set NOT NULL and drop the check)
 ```
+
+The `->change()` steps repeat the column definition written in your migration (length, precision, `unsigned()`, `charset()`, `comment()`... and `default()`): Laravel rebuilds the whole column on `->change()`, so a missing modifier would alter the column or drop its default. Foreign key steps keep the referenced column and the `ON DELETE` / `ON UPDATE` actions. Always review the generated code before using it.
 
 Steps marked `[own migration]` go in their own migration file, deployed one after the other. Steps that still match a rule (raw `DB::statement()` calls, the final `->nullable(false)->change()`) are already wrapped in `StrongMigrations::safetyAssured()`: once the rows are backfilled and the constraint validated, they no longer lock the table for long. The backfill step has no schema change, so it does not trigger `backfill_in_migration`.
 
@@ -253,6 +265,8 @@ StrongMigrations::addCheck(function (Operation $operation, DatabaseContext $cont
 });
 ```
 
+Custom checks run for every operation outside `safetyAssured`, in the migration listener, `migrate:check` and `migrate:analyze`. Calling `StrongMigrations::stop()` reports a `custom_check` violation (severity High) with your message; a check can also return a `Violation` (or an array of them). Add `custom_check` to `disabled_checks` to turn them all off.
+
 ### Custom Messages
 
 Override the default message for the next violation:
@@ -269,7 +283,7 @@ return [
     // Enable/disable the package
     'enabled' => env('STRONG_MIGRATIONS_ENABLED', true),
 
-    // 'block' or 'warn'
+    // 'block' or 'warn' (any value other than 'warn' blocks)
     'mode' => env('STRONG_MIGRATIONS_MODE', 'block'),
 
     // Override auto-detected database driver

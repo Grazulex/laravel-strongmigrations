@@ -23,13 +23,31 @@ class GithubActionsReporter implements ReporterInterface
 
         foreach ($violations as $violation) {
             $level = $this->severityToLevel($violation->severity);
-            $title = $violation->ruleId;
-            $message = str_replace("\n", '%0A', $violation->message);
+            $file = $this->escapeProperty($migrationName);
+            $title = $this->escapeProperty($violation->ruleId);
+            $message = $this->escapeData($violation->message);
 
-            $lines[] = "::{$level} file={$migrationName},title={$title}::{$message}";
+            $lines[] = "::{$level} file={$file},title={$title}::{$message}";
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Escape a workflow command message, like @actions/core does: a raw
+     * line break (\n or \r) would end the command and start a new one.
+     */
+    private function escapeData(string $value): string
+    {
+        return str_replace(['%', "\r", "\n"], ['%25', '%0D', '%0A'], $value);
+    }
+
+    /**
+     * Escape a workflow command property value (file, title).
+     */
+    private function escapeProperty(string $value): string
+    {
+        return str_replace([':', ','], ['%3A', '%2C'], $this->escapeData($value));
     }
 
     private function severityToLevel(Severity $severity): string

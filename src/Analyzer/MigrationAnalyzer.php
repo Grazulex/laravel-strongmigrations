@@ -6,6 +6,7 @@ namespace Grazulex\StrongMigrations\Analyzer;
 
 use Grazulex\StrongMigrations\Data\Operation;
 use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
 
@@ -40,6 +41,10 @@ class MigrationAnalyzer
         if ($ast === null) {
             return [];
         }
+
+        // Resolve `use` imports first, so that aliased facades
+        // (use Illuminate\Support\Facades\Schema as S) are recognized.
+        $ast = (new NodeTraverser(new NameResolver))->traverse($ast);
 
         $extractor = new OperationExtractor;
         $traverser = new NodeTraverser;

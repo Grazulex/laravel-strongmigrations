@@ -170,7 +170,8 @@ it('pgsql: a NOT NULL volatile default column gets the NOT NULL steps', function
 
     expect($violation->steps)->toHaveCount(6)
         ->and($code)->toContain('CHECK (public_id IS NOT NULL) NOT VALID')
-        ->and($code)->toContain("\$table->uuid('public_id')->nullable(false)->change();");
+        // ->change() would drop the default set in step 2 if it was not repeated.
+        ->and($code)->toContain("\$table->uuid('public_id')->default(DB::raw('gen_random_uuid()'))->nullable(false)->change();");
 });
 
 it('escapes quotes of the default expression in the generated code', function (): void {

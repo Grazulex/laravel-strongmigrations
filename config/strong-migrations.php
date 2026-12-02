@@ -22,6 +22,8 @@ return [
     | 'block' : Prevents migration execution (default)
     | 'warn'  : Displays a warning but allows execution
     |
+    | Any value other than 'warn' blocks.
+    |
     */
     'mode' => env('STRONG_MIGRATIONS_MODE', 'block'),
 

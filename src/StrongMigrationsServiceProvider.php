@@ -155,7 +155,7 @@ class StrongMigrationsServiceProvider extends ServiceProvider
                 return;
             }
 
-            $context = $this->buildDatabaseContext();
+            $context = $this->buildDatabaseContext($migration->getConnection());
 
             /** @var RuleEngine $ruleEngine */
             $ruleEngine = $this->app->make(RuleEngine::class);
@@ -166,9 +166,8 @@ class StrongMigrationsServiceProvider extends ServiceProvider
             }
 
             $migrationName = basename($filePath);
-            $mode = config('strong-migrations.mode', 'block');
 
-            if ($mode === 'block') {
+            if (! $this->isWarnMode()) {
                 throw DangerousOperationException::fromViolations($violations, $migrationName);
             }
 
@@ -176,6 +175,17 @@ class StrongMigrationsServiceProvider extends ServiceProvider
                 $this->outputWarning($violation, $migrationName);
             }
         });
+    }
+
+    /**
+     * Only an explicit `warn` lets a dangerous migration run: any other
+     * value, including a typo, keeps the default `block` behaviour.
+     */
+    private function isWarnMode(): bool
+    {
+        $mode = config('strong-migrations.mode', 'block');
+
+        return is_string($mode) && mb_strtolower(mb_trim($mode)) === 'warn';
     }
 
     private function resolveMigrationFilePath(object $migration): ?string
@@ -191,13 +201,17 @@ class StrongMigrationsServiceProvider extends ServiceProvider
         return MigrationBaseline::shouldSkip($filePath);
     }
 
-    private function buildDatabaseContext(): DatabaseContext
+    /**
+     * The rules depend on the driver of the connection the migration runs
+     * on (its $connection property), not on the default connection.
+     */
+    private function buildDatabaseContext(?string $connection): DatabaseContext
     {
         $driver = config('strong-migrations.database_driver');
         $version = config('strong-migrations.database_version');
 
         if ($driver === null) {
-            $driver = DB::connection()->getDriverName();
+            $driver = DB::connection($connection)->getDriverName();
         }
 
         return new DatabaseContext(
