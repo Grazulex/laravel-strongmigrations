@@ -155,7 +155,7 @@ class StrongMigrationsServiceProvider extends ServiceProvider
                 return;
             }
 
-            $context = $this->buildDatabaseContext();
+            $context = $this->buildDatabaseContext($migration->getConnection());
 
             /** @var RuleEngine $ruleEngine */
             $ruleEngine = $this->app->make(RuleEngine::class);
@@ -191,13 +191,17 @@ class StrongMigrationsServiceProvider extends ServiceProvider
         return MigrationBaseline::shouldSkip($filePath);
     }
 
-    private function buildDatabaseContext(): DatabaseContext
+    /**
+     * The rules depend on the driver of the connection the migration runs
+     * on (its $connection property), not on the default connection.
+     */
+    private function buildDatabaseContext(?string $connection): DatabaseContext
     {
         $driver = config('strong-migrations.database_driver');
         $version = config('strong-migrations.database_version');
 
         if ($driver === null) {
-            $driver = DB::connection()->getDriverName();
+            $driver = DB::connection($connection)->getDriverName();
         }
 
         return new DatabaseContext(
