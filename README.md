@@ -168,6 +168,8 @@ Step 3 - Add a NOT NULL check constraint on `email` as NOT VALID: new writes are
 (steps 4 and 5: validate the constraint, then set NOT NULL and drop the check)
 ```
 
+The `->change()` steps repeat the column definition written in your migration (length, precision, `unsigned()`, `charset()`, `comment()`... and `default()`): Laravel rebuilds the whole column on `->change()`, so a missing modifier would alter the column or drop its default. Foreign key steps keep the referenced column and the `ON DELETE` / `ON UPDATE` actions. Always review the generated code before using it.
+
 Steps marked `[own migration]` go in their own migration file, deployed one after the other. Steps that still match a rule (raw `DB::statement()` calls, the final `->nullable(false)->change()`) are already wrapped in `StrongMigrations::safetyAssured()`: once the rows are backfilled and the constraint validated, they no longer lock the table for long. The backfill step has no schema change, so it does not trigger `backfill_in_migration`.
 
 Operations inside `Schema::table()` do not carry the table name, so the snippets use the `your_table` placeholder; `'default_value'` stands for a plain default value that the analyzer does not read. Replace both before using the code. The backfill snippet assumes an `id` primary key.

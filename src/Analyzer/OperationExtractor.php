@@ -11,6 +11,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\NodeVisitorAbstract;
+use PhpParser\PrettyPrinter\Standard;
 
 class OperationExtractor extends NodeVisitorAbstract
 {
@@ -72,6 +73,35 @@ class OperationExtractor extends NodeVisitorAbstract
         'dropRememberToken' => ['remember_token'],
         'dropMorphs' => [],
         'dropNullableMorphs' => [],
+    ];
+
+    /**
+     * Chain methods that are not part of the column definition repeated by
+     * the suggested safe sequences: nullability, default and change() are
+     * added by the sequence itself, and index / foreign key modifiers belong
+     * to other operations.
+     */
+    private const NON_DEFINITION_METHODS = [
+        'nullable', 'default', 'change',
+        'index', 'unique', 'primary', 'fullText', 'fulltext', 'spatialIndex',
+        'constrained', 'references', 'on',
+        'onDelete', 'onUpdate', 'cascadeOnDelete', 'restrictOnDelete', 'nullOnDelete', 'noActionOnDelete',
+        'cascadeOnUpdate', 'restrictOnUpdate', 'nullOnUpdate', 'noActionOnUpdate',
+    ];
+
+    /**
+     * Foreign key action shortcuts, keyed by method name and holding the
+     * clause and the SQL action.
+     */
+    private const FOREIGN_KEY_ACTIONS = [
+        'cascadeOnDelete' => ['on_delete', 'cascade'],
+        'restrictOnDelete' => ['on_delete', 'restrict'],
+        'nullOnDelete' => ['on_delete', 'set null'],
+        'noActionOnDelete' => ['on_delete', 'no action'],
+        'cascadeOnUpdate' => ['on_update', 'cascade'],
+        'restrictOnUpdate' => ['on_update', 'restrict'],
+        'nullOnUpdate' => ['on_update', 'set null'],
+        'noActionOnUpdate' => ['on_update', 'no action'],
     ];
 
     /**
@@ -502,7 +532,7 @@ class OperationExtractor extends NodeVisitorAbstract
         }
 
         if (in_array('foreign', $methodNames, true)) {
-            $this->addForeignKeyOperation($this->findMethodCallInChain($node, 'foreign'));
+            $this->addForeignKeyOperation($this->findMethodCallInChain($node, 'foreign'), $chainMethods);
 
             return;
         }
@@ -580,9 +610,104 @@ class OperationExtractor extends NodeVisitorAbstract
             type: OperationType::AddColumn,
             table: $this->currentCreatedTable(),
             column: $columnName,
-            details: array_merge($details, $this->newTableDetails()),
+            details: array_merge($details, $this->definitionDetails($chainMethods), $this->newTableDetails()),
             insideSafetyAssured: $this->insideSafetyAssured,
         );
+    }
+
+    /**
+     * The column definition as written in the migration, without the
+     * modifiers listed in NON_DEFINITION_METHODS (`definition`), and the
+     * source of its ->default() argument (`default_source`). The suggested
+     * safe sequences repeat them, so that a ->change() keeps the length,
+     * precision, unsigned, charset, comment and default of the column.
+     *
+     * @param  array<array{name: string, node: MethodCall}>  $chainMethods
+     * @return array<string, string>
+     */
+    private function definitionDetails(array $chainMethods): array
+    {
+        if ($chainMethods === []) {
+            return [];
+        }
+
+        $definition = '$table';
+        $defaultSource = null;
+
+        foreach (array_reverse($chainMethods, true) as $index => $info) {
+            $isTypeCall = $index === array_key_last($chainMethods);
+
+            if ($info['name'] === 'default') {
+                $defaultSource = $this->printArguments($info['node']);
+            }
+
+            if (! $isTypeCall && in_array($info['name'], self::NON_DEFINITION_METHODS, true)) {
+                continue;
+            }
+
+            $definition .= '->'.$info['name'].'('.$this->printArguments($info['node']).')';
+        }
+
+        $details = ['definition' => $definition];
+
+        if ($defaultSource !== null && $defaultSource !== '') {
+            $details['default_source'] = $defaultSource;
+        }
+
+        return $details;
+    }
+
+    /**
+     * Foreign key details used by the suggested sequence: referenced column
+     * and ON DELETE / ON UPDATE actions.
+     *
+     * @param  array<array{name: string, node: MethodCall}>  $chainMethods
+     * @return array<string, string>
+     */
+    private function foreignKeyDetails(array $chainMethods): array
+    {
+        $details = [];
+
+        foreach ($chainMethods as $info) {
+            $name = $info['name'];
+
+            if ($name === 'references') {
+                $column = $this->getFirstStringArg($info['node']);
+                if ($column !== null) {
+                    $details['referenced_column'] = $column;
+                }
+            } elseif ($name === 'constrained') {
+                $args = $info['node']->getArgs();
+                $column = isset($args[1]) ? $this->resolveStringValue($args[1]->value) : null;
+                if ($column !== null) {
+                    $details['referenced_column'] = $column;
+                }
+            } elseif ($name === 'onDelete' || $name === 'onUpdate') {
+                $action = $this->getFirstStringArg($info['node']);
+                if ($action !== null) {
+                    $details[$name === 'onDelete' ? 'on_delete' : 'on_update'] = $action;
+                }
+            } elseif (isset(self::FOREIGN_KEY_ACTIONS[$name])) {
+                [$clause, $action] = self::FOREIGN_KEY_ACTIONS[$name];
+                $details[$clause] = $action;
+            }
+        }
+
+        return $details;
+    }
+
+    private function printArguments(MethodCall $node): string
+    {
+        $printer = new Standard;
+        $arguments = [];
+
+        foreach ($node->getArgs() as $arg) {
+            $arguments[] = ($arg->name !== null ? $arg->name->toString().': ' : '')
+                .($arg->unpack ? '...' : '')
+                .$printer->prettyPrintExpr($arg->value);
+        }
+
+        return implode(', ', $arguments);
     }
 
     /**
@@ -598,12 +723,12 @@ class OperationExtractor extends NodeVisitorAbstract
         $columnName = $this->getFirstStringArg($typeCall['node']);
         [$isNullable, $hasNullableFalse] = $this->resolveNullable($chainMethods);
 
-        $details = [
+        $details = array_merge([
             'column_type' => $typeCall['name'],
             'has_default' => in_array('default', array_column($chainMethods, 'name'), true),
             'is_nullable' => $isNullable,
             'has_change' => true,
-        ];
+        ], $this->definitionDetails($chainMethods));
 
         $this->operations[] = new Operation(
             type: OperationType::ChangeColumn,
@@ -770,15 +895,30 @@ class OperationExtractor extends NodeVisitorAbstract
         );
     }
 
-    private function addForeignKeyOperation(MethodCall $node): void
+    /**
+     * @param  array<array{name: string, node: MethodCall}>  $chainMethods
+     */
+    private function addForeignKeyOperation(MethodCall $node, array $chainMethods = []): void
     {
         $columnName = $this->getFirstStringArg($node);
+
+        $onCall = null;
+        foreach ($chainMethods as $info) {
+            if ($info['name'] === 'on') {
+                $onCall = $info['node'];
+            }
+        }
+
+        $details = $this->foreignKeyDetails($chainMethods);
+        if ($onCall !== null && $this->getFirstStringArg($onCall) !== null) {
+            $details['referenced_table'] = $this->getFirstStringArg($onCall);
+        }
 
         $this->operations[] = new Operation(
             type: OperationType::AddForeignKey,
             table: $this->currentCreatedTable(),
             column: $columnName,
-            details: $this->newTableDetails(),
+            details: array_merge($details, $this->newTableDetails()),
             insideSafetyAssured: $this->insideSafetyAssured,
         );
     }
@@ -835,6 +975,8 @@ class OperationExtractor extends NodeVisitorAbstract
                     'constrained' => $constrainedCall !== null,
                     'referenced_table' => $referencedTable,
                 ],
+                $this->foreignKeyDetails($chainMethods),
+                $foreignIdMethod === 'foreignIdFor' ? [] : $this->definitionDetails($chainMethods),
                 $this->newTableDetails(),
             ),
             insideSafetyAssured: $this->insideSafetyAssured,

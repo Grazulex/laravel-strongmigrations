@@ -35,7 +35,7 @@ class SafeMigrationSequence
     {
         $table = self::table($operation);
         $column = self::column($operation);
-        $value = self::defaultValue($operation);
+        $value = self::defaultValue($operation) ?? self::VALUE_PLACEHOLDER;
         $definition = self::columnDefinition($operation);
 
         return [
@@ -80,7 +80,9 @@ class SafeMigrationSequence
         ];
 
         if (($operation->details['has_default_not_null'] ?? false) === true) {
-            array_push($steps, ...self::postgresNotNullSteps($table, $column, $definition));
+            // ->change() rewrites the default as well: keep the one set above.
+            $withDefault = $definition."->default(DB::raw('".self::escape($expression)."'))";
+            array_push($steps, ...self::postgresNotNullSteps($table, $column, $withDefault));
         }
 
         return $steps;
@@ -95,11 +97,11 @@ class SafeMigrationSequence
     {
         $table = self::table($operation);
         $column = self::column($operation);
-        $definition = self::columnDefinition($operation);
+        $definition = self::columnDefinition($operation).self::defaultModifier($operation);
 
         return [
             self::deployCodeStep($column),
-            self::backfillStep($table, $column, self::VALUE_PLACEHOLDER),
+            self::backfillStep($table, $column, self::defaultValue($operation) ?? self::VALUE_PLACEHOLDER),
             new MigrationStep(
                 description: self::trans('not_null_mysql', ['column' => $column]),
                 code: self::safetyAssured(self::schemaTable($table, "{$definition}->nullable(false)->change();")),
@@ -120,8 +122,8 @@ class SafeMigrationSequence
 
         return [
             self::deployCodeStep($column),
-            self::backfillStep($table, $column, self::VALUE_PLACEHOLDER),
-            ...self::postgresNotNullSteps($table, $column, self::columnDefinition($operation)),
+            self::backfillStep($table, $column, self::defaultValue($operation) ?? self::VALUE_PLACEHOLDER),
+            ...self::postgresNotNullSteps($table, $column, self::columnDefinition($operation).self::defaultModifier($operation)),
         ];
     }
 
@@ -136,6 +138,8 @@ class SafeMigrationSequence
         $table = self::table($operation);
         $column = self::column($operation);
         $referencedTable = self::referencedTable($operation);
+        $referencedColumn = self::detail($operation, 'referenced_column') ?? 'id';
+        $actions = self::foreignKeyActions($operation);
         $constraint = "{$table}_{$column}_foreign";
         $steps = [];
 
@@ -151,7 +155,7 @@ class SafeMigrationSequence
         $steps[] = new MigrationStep(
             description: self::trans('foreign_key_not_valid', ['column' => $column]),
             code: self::safetyAssured(self::statement(
-                "ALTER TABLE {$table} ADD CONSTRAINT {$constraint} FOREIGN KEY ({$column}) REFERENCES {$referencedTable} (id) NOT VALID",
+                "ALTER TABLE {$table} ADD CONSTRAINT {$constraint} FOREIGN KEY ({$column}) REFERENCES {$referencedTable} ({$referencedColumn}){$actions} NOT VALID",
             )),
             separateMigration: $steps === [],
             safetyAssured: true,
@@ -274,8 +278,18 @@ PHP;
         return "StrongMigrations::safetyAssured(function () {\n{$indented}\n});";
     }
 
+    /**
+     * The column definition: the one written in the analyzed migration when
+     * known (length, precision, unsigned, charset... are kept, so that a
+     * ->change() does not alter the column), else `$table->type('column')`.
+     */
     private static function columnDefinition(Operation $operation): string
     {
+        $definition = self::detail($operation, 'definition');
+        if ($definition !== null) {
+            return $definition;
+        }
+
         $type = $operation->details['column_type'] ?? null;
         $type = is_string($type) && $type !== '' ? $type : 'string';
 
@@ -287,13 +301,50 @@ PHP;
         return "\$table->{$type}('".self::column($operation)."')";
     }
 
-    private static function defaultValue(Operation $operation): string
+    /**
+     * The default value of the analyzed column as PHP code, or null when the
+     * migration does not set one.
+     */
+    private static function defaultValue(Operation $operation): ?string
     {
-        $expression = $operation->details['default_expression'] ?? null;
+        $expression = self::detail($operation, 'default_expression');
+        if ($expression !== null) {
+            return "DB::raw('".self::escape($expression)."')";
+        }
 
-        return is_string($expression)
-            ? "DB::raw('".self::escape($expression)."')"
-            : self::VALUE_PLACEHOLDER;
+        return self::detail($operation, 'default_source');
+    }
+
+    /**
+     * ->default(...) to repeat in a ->change(): without it, Laravel drops
+     * the existing default of the column.
+     */
+    private static function defaultModifier(Operation $operation): string
+    {
+        $value = self::defaultValue($operation);
+
+        return $value === null ? '' : "->default({$value})";
+    }
+
+    private static function foreignKeyActions(Operation $operation): string
+    {
+        $actions = '';
+
+        foreach (['on_delete' => 'ON DELETE', 'on_update' => 'ON UPDATE'] as $key => $clause) {
+            $action = self::detail($operation, $key);
+            if ($action !== null && preg_match('/^[a-z ]+$/i', $action) === 1) {
+                $actions .= " {$clause} ".mb_strtoupper($action);
+            }
+        }
+
+        return $actions;
+    }
+
+    private static function detail(Operation $operation, string $key): ?string
+    {
+        $value = $operation->details[$key] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     private static function referencedTable(Operation $operation): string
