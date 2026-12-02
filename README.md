@@ -253,6 +253,8 @@ StrongMigrations::addCheck(function (Operation $operation, DatabaseContext $cont
 });
 ```
 
+Custom checks run for every operation outside `safetyAssured`, in the migration listener, `migrate:check` and `migrate:analyze`. Calling `StrongMigrations::stop()` reports a `custom_check` violation (severity High) with your message; a check can also return a `Violation` (or an array of them). Add `custom_check` to `disabled_checks` to turn them all off.
+
 ### Custom Messages
 
 Override the default message for the next violation:
