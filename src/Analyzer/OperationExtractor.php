@@ -545,8 +545,7 @@ class OperationExtractor extends NodeVisitorAbstract
         }
 
         // Find the column type method in the chain
-        $columnTypeMethod = null;
-        $columnTypeCall = null;
+        $columnType = null;
         foreach ($chainMethods as $info) {
             if (in_array($info['name'], self::AUTO_INCREMENT_METHODS, true)) {
                 $this->operations[] = new Operation(
@@ -560,22 +559,21 @@ class OperationExtractor extends NodeVisitorAbstract
             }
 
             if (in_array($info['name'], self::COLUMN_TYPE_METHODS, true)) {
-                $columnTypeMethod = $info['name'];
-                $columnTypeCall = $info['node'];
+                $columnType = $info;
             }
         }
 
-        if ($columnTypeMethod === null || $columnTypeCall === null) {
+        if ($columnType === null) {
             return;
         }
 
-        $columnName = $this->getFirstStringArg($columnTypeCall);
+        $columnName = $this->getFirstStringArg($columnType['node']);
 
         $hasDefault = in_array('default', $methodNames, true);
         [$isNullable] = $this->resolveNullable($chainMethods);
 
         $details = [
-            'column_type' => $columnTypeMethod,
+            'column_type' => $columnType['name'],
             'has_default' => $hasDefault,
             'is_nullable' => $isNullable,
             'has_change' => false,
